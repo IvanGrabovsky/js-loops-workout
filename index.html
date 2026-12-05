@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  
   <!-- Prettier Standalone for Code Formatting -->
   <script src="https://cdn.jsdelivr.net/npm/prettier@3.3.3/standalone.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/prettier@3.3.3/plugins/babel.js"></script>
@@ -3378,7 +3378,7 @@ for (let i = 1; i &lt;= 3; i++) {
               <div style="font-size:20px; font-weight:800; color:#3b82f6;" id="matrixAvgProgress">0%</div>
             </div>
             <div style="padding:10px 14px; border-radius:10px; background:rgba(245,158,11,0.08); border:1px solid rgba(245,158,11,0.2);">
-              <div style="font-size:11px; color:var(--color-graphite, #9ba1b0); font-weight:600;">СЕРТИФІКОВАНО</div>
+              <div style="font-size:11px; color:var(--color-graphite, #9ba1b0); font-weight:600;">ЗАЯВИЛИ ПРО 8+/10</div>
               <div style="font-size:20px; font-weight:800; color:#f59e0b;" id="matrixCertifiedCount">0</div>
             </div>
           </div>
@@ -3392,13 +3392,14 @@ for (let i = 1; i &lt;= 3; i++) {
                   <th style="padding:8px 10px;">Цикли (Loops)</th>
                   <th style="padding:8px 10px;">Масиви (Arrays)</th>
                   <th style="padding:8px 10px;">Функції & DOM</th>
+                  <th style="padding:8px 10px;">Рядки (Strings)</th>
                   <th style="padding:8px 10px; text-align:center;">Загальний прогрес</th>
                   <th style="padding:8px 10px; text-align:right;">Остання дія</th>
                 </tr>
               </thead>
               <tbody id="teacherMatrixBody">
                 <tr>
-                  <td colspan="6" style="padding:24px; text-align:center; color:#9ba1b0;">Завантаження зведеної матриці...</td>
+                  <td colspan="7" style="padding:24px; text-align:center; color:#9ba1b0;">Завантаження зведеної матриці...</td>
                 </tr>
               </tbody>
             </table>
@@ -3478,6 +3479,8 @@ for (let i = 1; i &lt;= 3; i++) {
 
   <script type="module">
     import { MODULES, ALL_TASKS, ENCRYPTED_SOLUTIONS } from './catalog.js';
+    import { createCampWorkerAuth } from './src/campWorkerAuth.js';
+    const campAuth = createCampWorkerAuth();
 
     // Application State
     let currentModuleIdx = 1;
@@ -4653,7 +4656,7 @@ for (let i = 1; i &lt;= 3; i++) {
     }
 
     async function verifyAndUnlockTeacher(password) {
-      if (!password || !ENCRYPTED_SOLUTIONS) return false;
+      if (!(await campAuth.confirmTeacher()) || !password || !ENCRYPTED_SOLUTIONS) return false;
       const firstId = Object.keys(ENCRYPTED_SOLUTIONS)[0];
       const firstPayload = ENCRYPTED_SOLUTIONS[firstId];
       if (!firstPayload) return false;
@@ -4672,7 +4675,7 @@ for (let i = 1; i &lt;= 3; i++) {
           }
         }
         decryptedSolutionsCache = cache;
-        sessionStorage.setItem('camp_teacher_pwd', password);
+        
         applyTeacherUI(true);
         return true;
       } catch (err) {
@@ -4683,7 +4686,7 @@ for (let i = 1; i &lt;= 3; i++) {
 
     function lockTeacherMode() {
       decryptedSolutionsCache = null;
-      sessionStorage.removeItem('camp_teacher_pwd');
+      
       applyTeacherUI(false);
     }
 
@@ -4885,14 +4888,7 @@ for (let i = 1; i &lt;= 3; i++) {
         showToast('Не вдалося скопіювати текст');
       });
     });
-
-    // Check saved session
-    const savedTeacherPwd = sessionStorage.getItem('camp_teacher_pwd');
-    if (savedTeacherPwd) {
-      verifyAndUnlockTeacher(savedTeacherPwd);
-    } else {
-      applyTeacherUI(false);
-    }
+    applyTeacherUI(false);
 
     // Reset current task
     document.getElementById('resetCurrentTaskBtn').addEventListener('click', () => {
@@ -5045,7 +5041,7 @@ for (let i = 1; i &lt;= 3; i++) {
 
       const pingWorker = async () => {
         try {
-          const res = await fetch(`https://loops-github-auth.ivan-grabovsky-ua.workers.dev/ping?id=${visitorId}`);
+          const res = await campAuth.ping();
           if (res.ok) {
             const data = await res.json();
             if (data && typeof data.online === 'number') {
@@ -5122,9 +5118,9 @@ for (let i = 1; i &lt;= 3; i++) {
     // ==========================================
     // GitHub OAuth Configuration (Cloudflare Worker Proxy)
     const GITHUB_CLIENT_ID = 'Ov23li7c8yeVfTURFOTN';
-    const GITHUB_AUTH_WORKER_URL = 'https://loops-github-auth.ivan-grabovsky-ua.workers.dev';
 
     function getSavedGitHubUser() {
+      if (!campAuth.hasSession()) return null;
       try {
         const raw = localStorage.getItem('camp_github_user');
         return raw ? JSON.parse(raw) : null;
@@ -5143,7 +5139,7 @@ for (let i = 1; i &lt;= 3; i++) {
       clearTimeout(syncProgressTimer);
       syncProgressTimer = setTimeout(async () => {
         try {
-          await fetch('https://loops-github-auth.ivan-grabovsky-ua.workers.dev/api/progress-sync', {
+          await campAuth.request('/api/progress-sync', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -5256,15 +5252,12 @@ for (let i = 1; i &lt;= 3; i++) {
     }
 
     function loginWithGitHub() {
-      // Remember where user initiated login
       const currentTab = document.querySelector('.tab-btn.active')?.getAttribute('data-tab') || 'trainer';
-      sessionStorage.setItem('camp_oauth_return_tab', currentTab);
-
-      const redirectUri = encodeURIComponent(window.location.origin + window.location.pathname);
-      window.location.href = `https://github.com/login/oauth/authorize?client_id=${GITHUB_CLIENT_ID}&redirect_uri=${redirectUri}&scope=read:user`;
+      campAuth.login(currentTab).catch(err => showToast(err.message));
     }
 
     function logoutGitHub() {
+      campAuth.logout();
       localStorage.removeItem('camp_github_user');
       showToast('Ви вийшли з GitHub-акаунта.');
       renderGitHubUserUI();
@@ -5283,38 +5276,21 @@ for (let i = 1; i &lt;= 3; i++) {
     });
 
     async function checkGitHubCallback() {
-      const params = new URLSearchParams(window.location.search);
-      const code = params.get('code');
-      if (!code) return;
-
-      const returnTab = sessionStorage.getItem('camp_oauth_return_tab') || 'trainer';
-      sessionStorage.removeItem('camp_oauth_return_tab');
-      if (typeof switchMainTab === 'function') {
-        switchMainTab(returnTab);
-      }
-
-      showToast('⏳ Авторизація через GitHub...');
-      try {
-        const resp = await fetch(`${GITHUB_AUTH_WORKER_URL}?code=${code}`);
-        const data = await resp.json();
-
-        if (data && data.login) {
-          localStorage.setItem('camp_github_user', JSON.stringify(data));
-          certStudentName = data.name || data.login;
-          localStorage.setItem('camp_student_name', certStudentName);
-
-          // Clean query params from URL without page reload
-          window.history.replaceState({}, document.title, window.location.pathname);
-
-          renderGitHubUserUI();
-          showToast(`✅ Успішно авторизовано як @${data.login}!`);
-          syncStudentProgressToCloud('loops');
-        } else {
-          showToast('Помилка авторизації: ' + (data.error_description || data.error || 'не вдалося отримати профіль'));
-        }
-      } catch (err) {
-        showToast('Помилка зʼєднання з сервером авторизації');
-      }
+      const result = await campAuth.completeCallback();
+      if (!result) return;
+      if (result.error) { showToast('Помилка авторизації: ' + result.error); return; }
+      const data = result.user;
+      const tabBtn = document.querySelector(`.tab-btn[data-tab="${result.returnTab}"]`);
+      if (tabBtn) tabBtn.click();
+      if (!studentProfile) studentProfile = {};
+      studentProfile.github = data.login;
+      studentProfile.githubAvatar = data.avatarUrl || `https://github.com/${data.login}.png`;
+      studentProfile.isVerified = true;
+      if (!studentProfile.name && data.name) studentProfile.name = data.name;
+      localStorage.setItem('camp_student_profile', JSON.stringify(studentProfile));
+      updateProfileUI();
+      showToast(`✅ Успішно авторизовано як @${data.login}!`);
+      syncStudentProgressToCloud('loops');
     }
 
     // ==========================================
@@ -6099,7 +6075,7 @@ for (let i = 1; i &lt;= 3; i++) {
         localStorage.setItem('camp_exam_records', JSON.stringify(records.slice(0, 50)));
 
         // Send to Centralized Cloudflare Worker
-        fetch('https://loops-github-auth.ivan-grabovsky-ua.workers.dev/api/exam-submit', {
+        campAuth.request('/api/exam-submit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(examRecord)
@@ -6130,7 +6106,7 @@ for (let i = 1; i &lt;= 3; i++) {
 
       // Fetch centralized records from Cloudflare Worker
       try {
-        const res = await fetch('https://loops-github-auth.ivan-grabovsky-ua.workers.dev/api/exam-records');
+        const res = await campAuth.request('/api/exam-records');
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.records) && data.records.length > 0) {
@@ -6299,7 +6275,7 @@ for (let i = 1; i &lt;= 3; i++) {
       }
 
       try {
-        const res = await fetch('https://loops-github-auth.ivan-grabovsky-ua.workers.dev/api/progress-matrix');
+        const res = await campAuth.request('/api/progress-matrix');
         if (res.ok) {
           const data = await res.json();
           if (Array.isArray(data.students)) {
@@ -6337,7 +6313,7 @@ for (let i = 1; i &lt;= 3; i++) {
       const totalStudentsEl = document.getElementById('matrixTotalStudents');
       if (totalStudentsEl) totalStudentsEl.textContent = students.length;
       
-      let certifiedCount = 0;
+      let reportedPassCount = 0;
       let totalPercentsSum = 0;
       let studentsWithData = 0;
 
@@ -6345,23 +6321,28 @@ for (let i = 1; i &lt;= 3; i++) {
         const loopsPct = s.modules?.loops?.percent || 0;
         const arrPct = s.modules?.arrays?.percent || 0;
         const fnPct = s.modules?.functions?.percent || 0;
-        const avg = Math.round((loopsPct + arrPct + fnPct) / 3);
+        const stringsPct = s.modules?.strings?.percent || 0;
+        const avg = Math.round((loopsPct + arrPct + fnPct + stringsPct) / 4);
         totalPercentsSum += avg;
-        if (loopsPct > 0 || arrPct > 0 || fnPct > 0) studentsWithData++;
+        if (loopsPct > 0 || arrPct > 0 || fnPct > 0 || stringsPct > 0) studentsWithData++;
 
-        if (s.exams?.loops?.isCertified || s.exams?.arrays?.isCertified || s.exams?.functions?.isCertified) {
-          certifiedCount++;
-        }
+        const exams = [s.exams?.loops, s.exams?.arrays, s.exams?.functions, s.exams?.strings];
+        const hasReportedPass = exams.some(exam => {
+          if (!exam) return false;
+          const total = Number(exam.total) || 10;
+          return Number(exam.score) >= Math.ceil(total * 0.8);
+        });
+        if (hasReportedPass) reportedPassCount++;
       });
 
       const platformAvg = studentsWithData ? Math.round(totalPercentsSum / studentsWithData) : 0;
       const avgProgEl = document.getElementById('matrixAvgProgress');
       if (avgProgEl) avgProgEl.textContent = `${platformAvg}%`;
       const certCountEl = document.getElementById('matrixCertifiedCount');
-      if (certCountEl) certCountEl.textContent = certifiedCount;
+      if (certCountEl) certCountEl.textContent = reportedPassCount;
 
       if (!filtered || filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" style="padding:24px; text-align:center; color:#9ba1b0;">Студентів не знайдено.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" style="padding:24px; text-align:center; color:#9ba1b0;">Студентів не знайдено.</td></tr>';
         return;
       }
 
@@ -6383,9 +6364,12 @@ for (let i = 1; i &lt;= 3; i++) {
           }
           let examTag = '';
           if (examData) {
-            const isCert = examData.isCertified || (examData.score >= 8);
-            const color = isCert ? '#10b981' : '#ef4444';
-            examTag = `<div style="font-size:10.5px; margin-top:3px; color:${color}; font-weight:700;">${isCert ? '🟢' : '🔴'} Іспит: ${escapeHtml(examData.score)}/${escapeHtml(examData.total || 10)}</div>`;
+            const total = Number(examData.total) || 10;
+            const reportedPass = Number(examData.score) >= Math.ceil(total * 0.8);
+            const verifiedPass = examData.verified === true && examData.isCertified === true;
+            const color = verifiedPass ? '#10b981' : reportedPass ? '#f59e0b' : '#ef4444';
+            const status = verifiedPass ? 'підтверджено' : reportedPass ? 'самозвіт' : 'нижче порогу';
+            examTag = `<div style="font-size:10.5px; margin-top:3px; color:${color}; font-weight:700;">${verifiedPass ? '🟢' : reportedPass ? '🟡' : '🔴'} Іспит: ${escapeHtml(examData.score)}/${escapeHtml(total)} (${status})</div>`;
           } else {
             examTag = '<div style="font-size:10.5px; margin-top:3px; color:#64748b;">⏳ Іспит не складався</div>';
           }
@@ -6406,11 +6390,13 @@ for (let i = 1; i &lt;= 3; i++) {
         const loopsCell = formatModuleCell(s.modules?.loops, s.exams?.loops);
         const arraysCell = formatModuleCell(s.modules?.arrays, s.exams?.arrays);
         const funcsCell = formatModuleCell(s.modules?.functions, s.exams?.functions);
+        const stringsCell = formatModuleCell(s.modules?.strings, s.exams?.strings);
 
         const lPct = s.modules?.loops?.percent || 0;
         const aPct = s.modules?.arrays?.percent || 0;
         const fPct = s.modules?.functions?.percent || 0;
-        const overallPct = Math.round((lPct + aPct + fPct) / 3);
+        const stringsPct = s.modules?.strings?.percent || 0;
+        const overallPct = Math.round((lPct + aPct + fPct + stringsPct) / 4);
 
         const lastActiveStr = s.lastActive 
           ? new Date(s.lastActive).toLocaleDateString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
@@ -6437,6 +6423,7 @@ for (let i = 1; i &lt;= 3; i++) {
           <td style="padding:10px 8px;">${loopsCell}</td>
           <td style="padding:10px 8px;">${arraysCell}</td>
           <td style="padding:10px 8px;">${funcsCell}</td>
+          <td style="padding:10px 8px;">${stringsCell}</td>
           <td style="padding:10px 8px; text-align:center;">
             <div style="font-size:14px; font-weight:800; color:var(--color-primary);">${overallPct}%</div>
             <div style="font-size:10px; color:#9ba1b0;">середній бал</div>
@@ -6462,35 +6449,50 @@ for (let i = 1; i &lt;= 3; i++) {
       }
 
       const rows = [
-        ['Студент', 'GitHub', 'Цикли_Вирішено', 'Цикли_%', 'Цикли_Іспит', 'Масиви_Вирішено', 'Масиви_%', 'Масиви_Іспит', 'Функції_Вирішено', 'Функції_%', 'Функції_Іспит', 'Загальний_%', 'Остання_активність']
+        ['Студент', 'GitHub', 'Цикли_Вирішено', 'Цикли_%', 'Цикли_Іспит', 'Масиви_Вирішено', 'Масиви_%', 'Масиви_Іспит', 'Функції_Вирішено', 'Функції_%', 'Функції_Іспит', 'Рядки_Вирішено', 'Рядки_%', 'Рядки_Іспит', 'Загальний_%', 'Остання_активність']
       ];
+
+      const formatExamExport = exam => {
+        if (!exam) return 'Не складався';
+        const total = Number(exam.total) || 10;
+        const status = exam.verified === true && exam.isCertified === true
+          ? 'Підтверджено'
+          : Number(exam.score) >= Math.ceil(total * 0.8) ? 'Самозвіт 8+/10' : 'Самозвіт нижче порогу';
+        return `${exam.score}/${total} (${status})`;
+      };
 
       cachedMatrixStudents.forEach(s => {
         const lMod = s.modules?.loops;
         const aMod = s.modules?.arrays;
         const fMod = s.modules?.functions;
+        const stringsMod = s.modules?.strings;
 
         const lExam = s.exams?.loops;
         const aExam = s.exams?.arrays;
         const fExam = s.exams?.functions;
+        const stringsExam = s.exams?.strings;
 
         const lPct = lMod?.percent || 0;
         const aPct = aMod?.percent || 0;
         const fPct = fMod?.percent || 0;
-        const overall = Math.round((lPct + aPct + fPct) / 3);
+        const stringsPct = stringsMod?.percent || 0;
+        const overall = Math.round((lPct + aPct + fPct + stringsPct) / 4);
 
         rows.push([
           s.studentName || '',
           s.githubLogin ? `@${s.githubLogin}` : '',
           lMod ? `${lMod.solved}/${lMod.total}` : '0',
           `${lPct}%`,
-          lExam ? `${lExam.score}/${lExam.total} (${lExam.isCertified ? 'Сертифіковано' : 'Не складено'})` : 'Не складався',
+          formatExamExport(lExam),
           aMod ? `${aMod.solved}/${aMod.total}` : '0',
           `${aPct}%`,
-          aExam ? `${aExam.score}/${aExam.total} (${aExam.isCertified ? 'Сертифіковано' : 'Не складено'})` : 'Не складався',
+          formatExamExport(aExam),
           fMod ? `${fMod.solved}/${fMod.total}` : '0',
           `${fPct}%`,
-          fExam ? `${fExam.score}/${fExam.total} (${fExam.isCertified ? 'Сертифіковано' : 'Не складено'})` : 'Не складався',
+          formatExamExport(fExam),
+          stringsMod ? `${stringsMod.solved}/${stringsMod.total}` : '0',
+          `${stringsPct}%`,
+          formatExamExport(stringsExam),
           `${overall}%`,
           s.lastActive || ''
         ]);
