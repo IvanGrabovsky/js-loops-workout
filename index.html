@@ -4656,7 +4656,7 @@ for (let i = 1; i &lt;= 3; i++) {
     }
 
     async function verifyAndUnlockTeacher(password) {
-      if (!(await campAuth.confirmTeacher()) || !password || !ENCRYPTED_SOLUTIONS) return false;
+      if (!password || !ENCRYPTED_SOLUTIONS) return false;
       const firstId = Object.keys(ENCRYPTED_SOLUTIONS)[0];
       const firstPayload = ENCRYPTED_SOLUTIONS[firstId];
       if (!firstPayload) return false;

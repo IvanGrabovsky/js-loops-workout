@@ -104,12 +104,20 @@ export function createCampWorkerAuth() {
     return response.ok;
   };
 
+  const ping = async () => {
+    if (sessionToken()) {
+      try { await request('/ping', { method: 'POST' }); } catch {}
+    }
+    return fetch(`${WORKER_URL}/ping`);
+  };
+
   return {
     login,
     completeCallback,
     request,
     currentSession,
     confirmTeacher,
+    ping,
     getUser: readStoredUser,
     hasSession: () => Boolean(sessionToken()),
     logout: clear
